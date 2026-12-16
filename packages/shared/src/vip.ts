@@ -1,0 +1,362 @@
+export const VIP_PRICE_FEN = 520;
+export const VIP_STANDARD_PRICE_FEN = 990;
+export const VIP_PROMO_LABEL = '圣诞限时特惠';
+export const VIP_DAILY_SECONDS = 5400;
+export const VIP_DAILY_MINUTES = VIP_DAILY_SECONDS / 60;
+export const VIP_WEB_GUEST_TRIAL_SECONDS = 900;
+export const VIP_WEB_GUEST_TRIAL_MINUTES = VIP_WEB_GUEST_TRIAL_SECONDS / 60;
+export const VIP_WEB_GUEST_GRACE_SECONDS = 300;
+export const VIP_WEB_GUEST_HARD_LIMIT_SECONDS = VIP_WEB_GUEST_TRIAL_SECONDS + VIP_WEB_GUEST_GRACE_SECONDS;
+export const VIP_DAY_MS = 86_400_000;
+export const VIP_INVITE_SECONDS = 0;
+export const VIP_INVITE_REWARD_DAYS = 3;
+export const VIP_XHS_REWARD_DAYS = 7;
+export const VIP_XHS_INITIAL_DAYS = 1;
+export const VIP_XHS_RECHECK_HOURS = 24;
+export const VIP_XHS_RECHECK_MS = VIP_XHS_RECHECK_HOURS * 60 * 60 * 1000;
+export const VIP_XHS_COOLDOWN_DAYS = 15;
+export const VIP_XHS_HANDLE = 'yiqikan666';
+export const VIP_XHS_NICKNAME = '异起看~';
+export const VIP_XHS_PROFILE_URL = 'https://xhslink.com/m/3Ollypp9zy4';
+export const VIP_INVITE_CLICK_TTL_MS = 10 * 60 * 1000;
+export const VIP_CO_WATCH_EVENT = 'room:vip_co_watch';
+export const VIP_INVITE_QUALIFIED_EVENT = 'room:vip_invite_qualified';
+export const VIP_INVITE_SHORT_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+export const VIP_SHORT_INVITE_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/;
+export const VIP_REFERRAL_PATTERN = /^(?:[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}|[a-zA-Z0-9_-]{12,32})$/;
+
+export type VipCheckoutMethod = 'alipay-app' | 'alipay-web';
+export type VipReferralStatus = 'pending' | 'qualified' | 'rewarded' | 'limit' | 'expired';
+export type VipXhsSubmissionStatus = 'pending' | 'approved' | 'rejected';
+export type VipXhsBonusStatus = 'none' | 'scheduled' | 'granted' | 'forfeited' | 'manual';
+
+export function splitXhsRewardDays(totalDays: number): { initialDays: number; bonusDays: number } {
+  const safeTotal = Number.isInteger(totalDays) && totalDays > 0 ? totalDays : VIP_XHS_REWARD_DAYS;
+  if (safeTotal <= VIP_XHS_INITIAL_DAYS) return { initialDays: safeTotal, bonusDays: 0 };
+  return { initialDays: VIP_XHS_INITIAL_DAYS, bonusDays: safeTotal - VIP_XHS_INITIAL_DAYS };
+}
+
+export interface VipRuntimeConfig {
+  inviteEnabled: boolean;
+  inviteRewardDays: number;
+  inviteMaxPer30Days: number;
+  inviteWatchSeconds: number;
+  inviteIpWindowMin: number;
+  dailyFreeMinutes: number;
+  roomLimitOverride: boolean | null;
+  promoLabel: string;
+  xhsRewardDays: number;
+  xhsCooldownDays: number;
+  partnerRebindCooldownDays?: number;
+  partnerShareFreeVip?: boolean;
+}
+
+export const DEFAULT_VIP_RUNTIME_CONFIG: VipRuntimeConfig = {
+  inviteEnabled: true,
+  inviteRewardDays: VIP_INVITE_REWARD_DAYS,
+  inviteMaxPer30Days: 5,
+  inviteWatchSeconds: VIP_INVITE_SECONDS,
+  inviteIpWindowMin: 10,
+  dailyFreeMinutes: VIP_DAILY_MINUTES,
+  roomLimitOverride: null,
+  promoLabel: VIP_PROMO_LABEL,
+  xhsRewardDays: VIP_XHS_REWARD_DAYS,
+  xhsCooldownDays: VIP_XHS_COOLDOWN_DAYS,
+  partnerRebindCooldownDays: 7,
+  partnerShareFreeVip: false,
+};
+
+export interface VipIncomingReferral {
+  inviter: string;
+  status: VipReferralStatus;
+  expiresAt: number;
+  qualifiedAt?: number | null;
+  requiresLogin: boolean;
+  rewardDays: number;
+}
+
+export interface VipInviteMatch {
+  code: string;
+  inviter: string;
+  roomId?: string;
+  password?: string;
+  source: 'ip';
+}
+
+export interface VipInviteQualifiedPayload {
+  outcome: 'rewarded' | 'awaiting_login';
+  role: 'invitee' | 'inviter';
+  inviter?: string;
+  rewardDays: number;
+}
+
+export interface VipXhsSubmissionSummary {
+  id: string;
+  noteUrl: string;
+  noteId: string | null;
+  status: VipXhsSubmissionStatus;
+  autoVerified: boolean;
+  rewardDays: number;
+  initialDays?: number;
+  bonusDays?: number;
+  bonusStatus?: VipXhsBonusStatus;
+  recheckAfter?: number | null;
+  bonusGrantedAt?: number | null;
+  recheckDetail?: string | null;
+  noteTitle?: string | null;
+  rejectReason?: string | null;
+  createdAt: number;
+  reviewedAt?: number | null;
+}
+
+export interface VipXhsPromoStatus {
+  enabled: boolean;
+  rewardDays: number;
+  initialDays?: number;
+  bonusDays?: number;
+  recheckHours?: number;
+  cooldownDays: number;
+  nextEligibleAt: number | null;
+  latestSubmission?: VipXhsSubmissionSummary | null;
+}
+
+export function formatInviteReward(days?: number, benefit = 'VIP'): string {
+  return days && Number.isInteger(days) && days > 0 ? `${days} 天 ${benefit}` : benefit;
+}
+
+export interface VipStatus {
+  inviteRewardDays?: number;
+  inviteMaxPer30Days?: number;
+  enabled: boolean;
+  signedIn: boolean;
+  guestTrial?: boolean;
+  expiresAt: number | null;
+  remainingSeconds: number;
+  dailyFreeMinutes?: number;
+  resetAt: number;
+  roomLimitEnforced?: boolean;
+  alipayAppCheckout?: boolean;
+  alipayWebCheckout?: boolean;
+  appleProductId?: string;
+  appleAccountToken?: string;
+  appleSubscriptionExpiresAt?: number | null;
+  pendingOrder?: string;
+  referral?: VipIncomingReferral | null;
+  canEnterInviteCode?: boolean;
+  xhsPromo?: VipXhsPromoStatus;
+  qqLoginEnabled?: boolean;
+  vipSource?: 'own' | 'partner' | 'both';
+  ownExpiresAt?: number | null;
+  partnerSharedExpiresAt?: number | null;
+  partnerNickname?: string | null;
+}
+
+export type VipGuestTrialPhase = 'waiting' | 'trial' | 'grace' | 'expired';
+
+export interface VipRoomAccess {
+  roomId: string;
+  instanceId: string;
+  hostVip: boolean;
+  vipMemberIds: string[];
+  partnerVipMemberIds?: string[];
+  sharedMemberId: string | null;
+  mode: 'host' | 'vip' | 'shared' | 'free' | 'expired';
+  remainingSeconds: number;
+  dailyFreeMinutes?: number;
+  resetAt: number;
+  deadlineAt: number | null;
+  warning?: 15 | 5 | 3;
+  enforced: boolean;
+  guestTrial?: boolean;
+  guestPhase?: VipGuestTrialPhase;
+  graceDeadlineAt?: number | null;
+  graceRemainingSeconds?: number;
+}
+
+export interface VipInvitation {
+  code?: string;
+  inviter?: string;
+  expiresAt?: number;
+  qualifiedAt?: number | null;
+  requiresLogin?: boolean;
+  rewardDays?: number;
+  maxPer30Days?: number;
+  status?: VipReferralStatus;
+  rewarded?: number;
+  pending?: number;
+}
+
+export function normalizeVipInviteCode(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const compact = trimmed.replace(/[\s-]+/g, '').toUpperCase();
+  if (VIP_SHORT_INVITE_PATTERN.test(compact)) return compact;
+  if (/^[a-zA-Z0-9_-]{12,32}$/.test(trimmed)) return trimmed;
+  return null;
+}
+
+export function extractVipInviteFromText(text: string): { code: string; roomId?: string; password?: string } | null {
+  if (!text || typeof text !== 'string') return null;
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+
+  const urlMatch = trimmed.match(/(?:yiqikan:\/\/vip\/invite\/|https?:\/\/[^\s/]+\/(?:vip\/invite|i)\/)([a-zA-Z0-9_-]{6,32})([^\s]*)/i);
+  if (urlMatch) {
+    const code = normalizeVipInviteCode(urlMatch[1]);
+    if (code) {
+      let roomId: string | undefined;
+      let password: string | undefined;
+      const queryPart = urlMatch[2] ?? '';
+      const qIndex = queryPart.indexOf('?');
+      if (qIndex >= 0) {
+        const params = new URLSearchParams(queryPart.slice(qIndex + 1).replace(/[)\]）】。，,]+$/, ''));
+        const rawRoom = params.get('room') ?? params.get('r') ?? undefined;
+        if (rawRoom && /^[a-zA-Z0-9_-]{1,12}$/.test(rawRoom)) roomId = rawRoom.toLowerCase();
+        const rawPwd = params.get('password') ?? params.get('p') ?? undefined;
+        if (rawPwd) password = rawPwd.slice(0, 80);
+      }
+      return { code, roomId, password };
+    }
+  }
+
+  const tokenMatch = trimmed.match(/[￥#]YQK-?([23456789A-HJ-NP-Z]{6})[￥#]/i);
+  if (tokenMatch) {
+    const code = normalizeVipInviteCode(tokenMatch[1]);
+    if (code) {
+      const roomMatch = trimmed.match(/[￥#](?!YQK-?)([a-zA-Z0-9_-]{1,12})[￥#]/i);
+      const pwdMatch = trimmed.match(/(?:密码|pwd|password)[：:\s=]+([a-zA-Z0-9_-]+)/i);
+      return {
+        code,
+        roomId: roomMatch ? roomMatch[1].toLowerCase() : undefined,
+        password: pwdMatch ? pwdMatch[1].slice(0, 80) : undefined,
+      };
+    }
+  }
+
+  const bare = normalizeVipInviteCode(trimmed);
+  if (bare) return { code: bare };
+  return null;
+}
+
+export function isVipCheckoutOriginAllowed(url: URL, development: boolean) {
+  if (url.username || url.password) return false;
+  return url.protocol === 'https:' || (development && url.protocol === 'http:' && url.hostname === '127.0.0.1');
+}
+
+export function isAllowedXhsHost(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase();
+  return host === 'xhslink.com'
+    || host.endsWith('.xhslink.com')
+    || host === 'xhslink.cn'
+    || host.endsWith('.xhslink.cn')
+    || host === 'xiaohongshu.com'
+    || host === 'www.xiaohongshu.com'
+    || host === 'm.xiaohongshu.com';
+}
+
+export function extractXhsUrlFromText(text: string): string | null {
+  if (!text || typeof text !== 'string') return null;
+  const matches = text.match(/https?:\/\/[^\s<>"'`\u3000-\u303f\uff00-\uffef]+/gi);
+  if (!matches) return null;
+  for (const raw of matches) {
+    const cleaned = raw.replace(/[)\]}>.,;:!?'"，。！？）】》]+$/, '');
+    try {
+      const parsed = new URL(cleaned);
+      if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && isAllowedXhsHost(parsed.hostname)) {
+        return parsed.href;
+      }
+    } catch {
+      // Ignore malformed candidate URLs
+    }
+  }
+  return null;
+}
+
+export function vipQuotaDay(now: number) {
+  const offset = 8 * 60 * 60 * 1000;
+  const midnight = Math.floor((now + offset) / VIP_DAY_MS) * VIP_DAY_MS - offset;
+  return { day: new Date(midnight + offset).toISOString().slice(0, 10), resetAt: midnight + VIP_DAY_MS };
+}
+
+export const VIP_REDEEM_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+export const VIP_REDEEM_GENERATED_PATTERN = /^VIP[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/;
+export const VIP_REDEEM_CUSTOM_PATTERN = /^[A-Z0-9]{4,24}$/;
+
+export const VIP_REDEEM_CHANNELS = ['xhs_shop', 'xhs_promo', 'gift', 'support', 'promo'] as const;
+export type VipRedeemChannel = (typeof VIP_REDEEM_CHANNELS)[number];
+export type VipRedeemBatchKind = 'single' | 'multi';
+
+export const VIP_REDEEM_CHANNEL_LABELS: Record<VipRedeemChannel, string> = {
+  xhs_shop: '小红书店铺',
+  xhs_promo: '小红书活动',
+  gift: '赠礼 / 内测',
+  support: '客服补偿',
+  promo: '推广口令',
+};
+
+export function isVipRedeemChannel(value: unknown): value is VipRedeemChannel {
+  return typeof value === 'string' && (VIP_REDEEM_CHANNELS as readonly string[]).includes(value);
+}
+
+export function looksLikePublicUserIdInput(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false;
+  const compact = raw.normalize('NFKC').replace(/[\s-]+/g, '').toUpperCase();
+  return /^(?:YQK)?\d{10}$/.test(compact);
+}
+
+export function looksLikeVipRedeemCodeInput(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false;
+  const compact = raw.normalize('NFKC').replace(/[\s-]+/g, '').toUpperCase();
+  return VIP_REDEEM_GENERATED_PATTERN.test(compact);
+}
+
+export function normalizeVipRedeemCode(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const compact = raw.normalize('NFKC').replace(/[\s-]+/g, '').toUpperCase();
+  if (!compact) return null;
+  // Prevent confusion with YQK + 10-digit public user IDs
+  if (/^(?:YQK)?\d{10}$/.test(compact)) return null;
+  if (VIP_REDEEM_GENERATED_PATTERN.test(compact)) return compact;
+  if (VIP_REDEEM_CUSTOM_PATTERN.test(compact)) return compact;
+  return null;
+}
+
+export function formatVipRedeemCode(code: string): string {
+  const normalized = normalizeVipRedeemCode(code);
+  if (!normalized) return code;
+  if (VIP_REDEEM_GENERATED_PATTERN.test(normalized)) {
+    return `${normalized.slice(0, 3)}-${normalized.slice(3, 7)}-${normalized.slice(7, 11)}-${normalized.slice(11, 15)}`;
+  }
+  return normalized;
+}
+
+export interface VipRedeemPreviewTarget {
+  publicId: string;
+  maskedNickname: string;
+  signedIn: boolean;
+  providers: string[];
+  vipExpiresAt: number | null;
+}
+
+export interface VipRedeemPreviewResult {
+  code: string;
+  formattedCode: string;
+  days: number;
+  channel: VipRedeemChannel;
+  batchName: string;
+  expiresAt: number | null;
+  remainingUses: number;
+  target: VipRedeemPreviewTarget | null;
+}
+
+export interface VipRedeemResult {
+  ok: true;
+  code: string;
+  formattedCode: string;
+  days: number;
+  grantId: string;
+  expiresAt: number;
+  targetPublicId: string;
+  targetMaskedNickname: string;
+}
