@@ -53,10 +53,8 @@ const signing = `signingConfigs {
         }
     }`;
 gradle = gradle.slice(0, start) + signing + gradle.slice(end);
-if (!/^\s*debuggableVariants\s*=/m.test(gradle)) {
-  if (!gradle.includes('react {')) throw new Error('Android React Gradle configuration not found');
-  gradle = gradle.replace('react {', 'react {\n    debuggableVariants = ["debug", "debugOptimized", "release"]');
-}
+// Keep release out of debuggableVariants so Gradle compiles Hermes bytecode (.hbc)
+// and expo-updates generates assets/app.manifest during assembleRelease.
 // Expo's generated release block starts with this signingConfig; keep debug unchanged.
 gradle = gradle.replace(/(buildTypes\s*\{[\s\S]*?\brelease\s*\{[\s\S]*?)signingConfig signingConfigs\.(?:debug|release)/, '$1signingConfig signingConfigs.release');
 if (!/buildTypes\s*\{[\s\S]*?\brelease\s*\{[\s\S]*?signingConfig signingConfigs\.release/.test(gradle)) throw new Error('Android release signing configuration not found');
